@@ -1,0 +1,13 @@
+# Dependencias y compilados: se generan con npm install / npm run build
+node_modules/
+dist/
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+# Sistema y editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
