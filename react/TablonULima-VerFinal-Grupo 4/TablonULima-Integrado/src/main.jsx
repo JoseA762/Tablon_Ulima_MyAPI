@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ToastProvider } from './context/ToastContext';
 import { DialogProvider } from './context/DialogContext';
 import { AuthProvider } from './context/AuthContext';
+import { OfertaProvider } from './context/ofertaContext';
 import { LegacyProviders } from './routes/legacyBridge';
 import { ensureSeed } from './services/seed';
 import App from './App';
@@ -17,7 +18,9 @@ createRoot(document.getElementById('root')).render(
       <DialogProvider>
         <AuthProvider>
           <LegacyProviders>
-            <App />
+            <OfertaProvider>
+              <App />
+            </OfertaProvider>
           </LegacyProviders>
         </AuthProvider>
       </DialogProvider>
