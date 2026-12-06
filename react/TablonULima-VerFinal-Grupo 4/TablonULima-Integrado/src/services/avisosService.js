@@ -4,7 +4,7 @@
 import { STORAGE_KEYS as K } from './keys';
 import { read, update } from './storage';
 import { AVISO, CATEGORIAS, CONDICIONES } from '../utils/constants';
-import { rechazarActivasDeAviso } from './ofertasService';
+import { rechazarOfertasPorAviso } from './ofertasApi';
 
 const NINGUNO = [];
 
@@ -127,7 +127,7 @@ export function guardarFotos(id, userId, fotos) {
 }
 
 // Cambio de estado por el dueño. Devuelve { aviso, ofertasAfectadas }.
-export function cambiarEstado(id, userId, nuevo) {
+export async function cambiarEstado(id, userId, nuevo) {
   const actual = exigirDueno(id, userId);
   if (!TRANSICIONES[actual.estado]?.includes(nuevo)) {
     throw new Error(`No se puede pasar de «${actual.estado}» a «${nuevo}».`);
@@ -144,20 +144,33 @@ export function cambiarEstado(id, userId, nuevo) {
     ...(nuevo === 'publicado' && !a.publicadoEn ? { publicadoEn: ahora } : {}),
     ...(nuevo === 'vendido' ? { vendidoEn: ahora } : {})
   } : a)));
+
   let ofertasAfectadas = 0;
   if (nuevo === 'pausado' || nuevo === 'vendido') {
-    ofertasAfectadas = rechazarActivasDeAviso(id, nuevo === 'vendido'
+    const motivo = nuevo === 'vendido'
       ? 'El vendedor marcó el aviso como vendido.'
-      : 'El vendedor pausó el aviso.');
+      : 'El vendedor pausó el aviso.';
+    try {
+      ofertasAfectadas = await rechazarOfertasPorAviso(id, motivo);
+    } catch (error) {
+      console.error('No se pudieron rechazar las ofertas activas en el API:', error);
+    }
   }
   return { aviso: obtener(id), ofertasAfectadas };
 }
 
 // Elimina el aviso y rechaza sus ofertas activas. Devuelve el número de ofertas rechazadas.
-export function eliminar(id, userId) {
+export async function eliminar(id, userId) {
   const actual = exigirDueno(id, userId);
   if (actual.estado === 'reservado') throw new Error('El aviso tiene un acuerdo en curso. Cancela el acuerdo antes de eliminarlo.');
-  const rechazadas = rechazarActivasDeAviso(id, 'El vendedor eliminó el aviso.');
+
+  let rechazadas = 0;
+  try {
+    rechazadas = await rechazarOfertasPorAviso(id, 'El vendedor eliminó el aviso.');
+  } catch (error) {
+    console.error('No se pudieron rechazar las ofertas activas en el API:', error);
+  }
+
   guardar(lista => lista.filter(a => a.id !== id));
   return rechazadas;
 }
