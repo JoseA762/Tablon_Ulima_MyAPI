@@ -5,7 +5,6 @@ import { ToastProvider } from './context/ToastContext';
 import { DialogProvider } from './context/DialogContext';
 import { AuthProvider } from './context/AuthContext';
 import { LegacyProviders } from './routes/legacyBridge';
-import { OfertaProvider } from './context/ofertaContext';
 import { ensureSeed } from './services/seed';
 import App from './App';
 
@@ -17,11 +16,9 @@ createRoot(document.getElementById('root')).render(
     <ToastProvider>
       <DialogProvider>
         <AuthProvider>
-          <OfertaProvider>
-            <LegacyProviders>
-              <App />
-            </LegacyProviders>
-          </OfertaProvider>
+          <LegacyProviders>
+            <App />
+          </LegacyProviders>
         </AuthProvider>
       </DialogProvider>
     </ToastProvider>
