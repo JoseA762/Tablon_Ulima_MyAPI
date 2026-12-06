@@ -3,8 +3,8 @@
 import { useMemo } from 'react';
 import { STORAGE_KEYS as K } from '../services/keys';
 import { useStored } from '../services/storage';
-import { conVencimiento } from '../services/ofertasService';
 import { reputacion } from '../services/calificacionesService';
+import { useOferta } from '../context/ofertaContext';
 
 const LISTA = [];
 const MAPA = {};
@@ -15,8 +15,8 @@ export const useAcuerdos = () => useStored(K.acuerdos, LISTA) || LISTA;
 export const useCalificaciones = () => useStored(K.calificaciones, LISTA) || LISTA;
 
 export function useOfertas() {
-  const crudas = useStored(K.ofertas, LISTA) || LISTA;
-  return useMemo(() => crudas.map(o => conVencimiento(o)), [crudas]);
+  const { ofertas } = useOferta();
+  return ofertas || LISTA;
 }
 
 export function useFavoritos(userId) {
