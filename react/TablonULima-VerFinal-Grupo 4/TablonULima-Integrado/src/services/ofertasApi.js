@@ -12,7 +12,11 @@ const request = async (method, path, body) => {
   const text = await res.text();
 
   if (text) {
-    data = JSON.parse(text);
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
   }
 
   if (!res.ok) {
@@ -28,6 +32,25 @@ const api = {
   post: (path, body) => request('POST', path, body),
   put: (path, body) => request('PUT', path, body),
   delete: (path) => request('DELETE', path)
+};
+
+export const rechazarOfertasPorAviso = async (avisoId, motivo = '') => {
+  const ofertas = await api.get('/ofertas');
+  const activas = (Array.isArray(ofertas) ? ofertas : []).filter(
+    (o) =>
+      String(o.idAviso ?? o.avisoId) === String(avisoId) &&
+      ['Recibida', 'Enviada', 'Contraofertada', 'recibida', 'enviada', 'contrafertada'].includes(o.estado)
+  );
+
+  let rechazadas = 0;
+  for (const oferta of activas) {
+    await api.put(`/ofertas/${oferta.id}`, {
+      estado: 'Rechazada',
+      motivoCierre: motivo
+    });
+    rechazadas += 1;
+  }
+  return rechazadas;
 };
 
 export default api;
