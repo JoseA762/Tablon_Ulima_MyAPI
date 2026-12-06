@@ -7,7 +7,6 @@ import Footer from './components/layout/Footer';
 import { guard } from './routes/ProtectedRoute';
 import { FeatureGlobals, featureRoutes } from './routes/registry';
 import { legacyRoutes, TablonAnterior, useTablonAnterior } from './routes/legacyBridge';
-import { vencerPendientes } from './services/ofertasService';
 
 const RUTAS_APP = [...featureRoutes, ...legacyRoutes];
 
@@ -31,13 +30,6 @@ export default function App() {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
     else window.scrollTo(0, 0);
   }, [pathname, hash]);
-
-  // Mantenimiento de datos: ofertas sin respuesta pasan a vencidas (al iniciar y cada minuto).
-  useEffect(() => {
-    vencerPendientes();
-    const t = setInterval(vencerPendientes, 60 * 1000);
-    return () => clearInterval(t);
-  }, []);
 
   return (
     <div className="app-shell">
