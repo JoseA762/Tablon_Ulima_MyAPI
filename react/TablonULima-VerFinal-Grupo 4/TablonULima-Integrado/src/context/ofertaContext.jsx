@@ -1,55 +1,157 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import { inicialPublicacionesRecibidas, inicialOfertasEnviadas } from '../data/ofertasData';
+import api from '../services/api.js';
+import {
+  STORAGE_RECIBIDAS_KEY,
+  STORAGE_ENVIADAS_KEY,
+  esEstadoActivo,
+  obtenerMontoVigente,
+  normalizarPublicacionesRecibidas,
+  normalizarOfertasEnviadas,
+  cargarDesdeStorage,
+  formatearFechaHoy,
+  mapearOfertaApi
+} from '../utils/ofertasHelpers.js';
 
 const OfertaContext = createContext();
 
 export const OfertaProvider = ({ children }) => {
-  const [publicacionesRecibidas, setPublicacionesRecibidas] = useState(inicialPublicacionesRecibidas);
-  const [ofertasEnviadas, setOfertasEnviadas] = useState(inicialOfertasEnviadas);
+  const [publicacionesRecibidas, setPublicacionesRecibidas] = useState(() =>
+    cargarDesdeStorage(STORAGE_RECIBIDAS_KEY, inicialPublicacionesRecibidas, normalizarPublicacionesRecibidas)
+  );
+  const [ofertasEnviadas, setOfertasEnviadas] = useState(() =>
+    cargarDesdeStorage(STORAGE_ENVIADAS_KEY, inicialOfertasEnviadas, normalizarOfertasEnviadas)
+  );
+
   const { user } = useAuth();
-  const usuarioActual = user ? `${user.nombres.split(' ')[0]} ${user.apellidos.split(' ')[0]}` : '';
+  const usuarioActual = user ? `${user.nombres.split(' ')[0]} ${user.apellidos.split(' ')[0]}` : 'Rosa Quispe';
+
+  const findAll = useCallback(async () => {
+    const raw = await api.get('/ofertas');
+    const lista = Array.isArray(raw) ? raw.map(mapearOfertaApi) : [];
+    if (!lista.length) return lista;
+
+    const enviadasApi = lista.filter((r) => String(r.comprador || '').toLowerCase() === usuarioActual.toLowerCase());
+    const recibidasApi = lista.filter((r) => String(r.comprador || '').toLowerCase() !== usuarioActual.toLowerCase());
+    if (enviadasApi.length) setOfertasEnviadas(normalizarOfertasEnviadas(enviadasApi));
+
+    if (recibidasApi.length) {
+      const mapa = new Map();
+      for (const r of recibidasApi) {
+        const k = String(r.idAviso || r.tituloAviso);
+        if (!mapa.has(k)) mapa.set(k, { idAviso: r.idAviso, tituloAviso: r.tituloAviso, precioPublicado: r.precioPedido, montoMinimo: r.montoMinimo, ofertas: [] });
+        mapa.get(k).ofertas.push(r);
+      }
+      setPublicacionesRecibidas(normalizarPublicacionesRecibidas(Array.from(mapa.values())));
+    }
+    return lista;
+  }, [usuarioActual]);
+
+  useEffect(() => { findAll().catch(() => {}); }, [findAll]);
+  useEffect(() => { localStorage.setItem(STORAGE_RECIBIDAS_KEY, JSON.stringify(publicacionesRecibidas)); }, [publicacionesRecibidas]);
+  useEffect(() => { localStorage.setItem(STORAGE_ENVIADAS_KEY, JSON.stringify(ofertasEnviadas)); }, [ofertasEnviadas]);
+
+  const mapRecibidas = (fn) => setPublicacionesRecibidas((prev) => normalizarPublicacionesRecibidas(prev.map((pub) => ({ ...pub, ofertas: pub.ofertas.map(fn) }))));
+  const mapEnviadas = (fn) => setOfertasEnviadas((prev) => normalizarOfertasEnviadas(prev.map(fn)));
 
   const actualizarEstadoOferta = (id, nuevoEstado) => {
-    setPublicacionesRecibidas(prev =>
-      prev.map(pub => ({
-        ...pub,
-        ofertas: pub.ofertas.map(o => o.id === id ? { ...o, estado: nuevoEstado, esMejorOferta: false } : o)
-      }))
-    );
+    const ahora = formatearFechaHoy();
+    mapRecibidas((o) => (o.id === id ? { ...o, estado: nuevoEstado, esMejorOferta: false, fechaUltimoMovimiento: ahora.iso } : o));
+    mapEnviadas((o) => (o.id === id ? { ...o, estado: nuevoEstado, fechaUltimoMovimiento: ahora.iso } : o));
+    api.put(`/ofertas/${id}`, { estado: nuevoEstado, motivoCierre: nuevoEstado === 'Rechazada' ? 'Rechazada por el vendedor' : undefined }).catch(() => {});
+  };
 
-    setOfertasEnviadas(prev =>
-      prev.map(o => o.id === id ? { ...o, estado: nuevoEstado } : o)
+  const aceptarOferta = (id) => {
+    const ahora = formatearFechaHoy();
+    setPublicacionesRecibidas((prev) =>
+      normalizarPublicacionesRecibidas(
+        prev.map((pub) => {
+          if (!pub.ofertas.some((o) => o.id === id)) return pub;
+          return {
+            ...pub,
+            ofertas: pub.ofertas.map((o) =>
+              o.id === id
+                ? { ...o, estado: 'Aceptada', esMejorOferta: false, fechaUltimoMovimiento: ahora.iso }
+                : esEstadoActivo(o.estado)
+                ? { ...o, estado: 'Rechazada', esMejorOferta: false, motivoCierre: 'El vendedor aceptó otra oferta en este aviso', fechaUltimoMovimiento: ahora.iso }
+                : o
+            )
+          };
+        })
+      )
     );
+    mapEnviadas((o) => (o.id === id ? { ...o, estado: 'Aceptada', fechaUltimoMovimiento: ahora.iso } : o));
+    api.put(`/ofertas/${id}/aceptar`).catch(() => {});
   };
 
   const retirarOfertaEnviada = (id) => {
-    setOfertasEnviadas(prev => prev.filter(o => o.id !== id));
+    setOfertasEnviadas((prev) => prev.filter((o) => o.id !== id));
+    api.delete(`/ofertas/${id}`).catch(() => {});
   };
 
   const agregarMensajeHistorial = (id, nuevoMensaje) => {
-    setPublicacionesRecibidas(prev =>
-      prev.map(pub => ({
-        ...pub,
-        ofertas: pub.ofertas.map(o => o.id === id ? { ...o, historial: [...o.historial, nuevoMensaje] } : o)
-      }))
-    );
+    const msg = { ...nuevoMensaje, fecha: nuevoMensaje.fecha || formatearFechaHoy().fechaHora };
+    const iso = formatearFechaHoy().iso;
+    mapRecibidas((o) => (o.id === id ? { ...o, historial: [...(o.historial || []), msg], fechaUltimoMovimiento: iso } : o));
+    mapEnviadas((o) => (o.id === id ? { ...o, historial: [...(o.historial || []), msg], fechaUltimoMovimiento: iso } : o));
   };
 
+  const registrarContraoferta = (id, nuevoMonto, textoMensaje) => {
+    const ahora = formatearFechaHoy();
+    const montoNum = Number(nuevoMonto);
+    const texto = textoMensaje?.trim() || 'Propuesta de contraoferta enviada.';
+    const msg = { emisor: usuarioActual, monto: montoNum, texto, fecha: ahora.fechaHora };
+    mapRecibidas((o) => (o.id === id ? { ...o, contraofertaMonto: montoNum, estado: 'Contraofertada', fecha: ahora.soloFecha, fechaUltimoMovimiento: ahora.iso, historial: [...(o.historial || []), msg] } : o));
+    mapEnviadas((o) => (o.id === id ? { ...o, contraofertaMonto: montoNum, estado: 'Contraofertada', fecha: ahora.soloFecha, fechaUltimoMovimiento: ahora.iso, historial: [...(o.historial || []), msg] } : o));
+    api.put(`/ofertas/${id}`, { contraofertaMonto: montoNum, estado: 'Contraofertada', emisor: usuarioActual, mensajeContra: texto }).catch(() => {});
+  };
+
+  const buscarOfertaActivaPorAviso = (idAviso, titulo) =>
+    ofertasEnviadas.find((o) => esEstadoActivo(o.estado) && ((idAviso && o.idAviso && String(o.idAviso) === String(idAviso)) || (titulo && o.titulo && o.titulo.trim().toLowerCase() === titulo.trim().toLowerCase())));
+
   const agregarOfertaEnviada = (nuevaOferta) => {
-    setOfertasEnviadas(prev => [nuevaOferta, ...prev]);
+    const activa = buscarOfertaActivaPorAviso(nuevaOferta.idAviso, nuevaOferta.titulo);
+    if (activa) {
+      return { ok: false, ofertaExistente: activa, mensaje: `Ya tienes una oferta activa de S/ ${obtenerMontoVigente(activa).toFixed(2)} en este aviso.` };
+    }
+    const ahora = formatearFechaHoy();
+    const montoNum = Number(nuevaOferta.montoOfertado || 0);
+    const idAvisoNum = Number(String(nuevaOferta.idAviso || '0').replace(/\D/g, '')) || 1;
+    const normalizada = {
+      ...nuevaOferta,
+      id: nuevaOferta.id || Date.now(),
+      montoOfertado: montoNum,
+      precioPedido: Number(nuevaOferta.precioPedido || montoNum),
+      montoMinimo: Number(nuevaOferta.montoMinimo || 0),
+      estado: 'Enviada',
+      fecha: nuevaOferta.fecha || ahora.soloFecha,
+      fechaUltimoMovimiento: ahora.iso,
+      historial: nuevaOferta.historial?.length ? nuevaOferta.historial : [{ emisor: usuarioActual, monto: montoNum, texto: nuevaOferta.mensaje || `Hola, te ofrezco S/ ${montoNum.toFixed(2)}.`, fecha: ahora.fechaHora }]
+    };
+
+    setOfertasEnviadas((prev) => normalizarOfertasEnviadas([normalizada, ...prev]));
+    api.post('/ofertas', {
+      idAviso: idAvisoNum,
+      tituloAviso: nuevaOferta.titulo || nuevaOferta.tituloAviso || 'Aviso',
+      imagenAviso: nuevaOferta.imagen || '/img/logo_ulima.png',
+      compradorNombre: usuarioActual,
+      compradorCalificacion: '4.5 ★',
+      vendedorNombre: nuevaOferta.vendedor || 'Vendedor',
+      precioPedido: normalizada.precioPedido,
+      montoMinimo: normalizada.montoMinimo,
+      montoOfertado: montoNum,
+      estado: 'Enviada',
+      mensaje: nuevaOferta.mensaje || `Hola, te ofrezco S/ ${montoNum.toFixed(2)}.`
+    }).then((creada) => {
+      if (creada?.id) mapEnviadas((item) => (item.id === normalizada.id ? { ...item, id: creada.id } : item));
+    }).catch(() => {});
+
+    return { ok: true, oferta: normalizada, mensaje: `Tu oferta de S/ ${montoNum.toFixed(2)} se envió. Te avisaremos cuando el vendedor responda.` };
   };
 
   return (
-    <OfertaContext.Provider value={{
-      usuarioActual,
-      publicacionesRecibidas,
-      ofertasEnviadas,
-      actualizarEstadoOferta,
-      retirarOfertaEnviada,
-      agregarMensajeHistorial,
-      agregarOfertaEnviada
-    }}>
+    <OfertaContext.Provider value={{ usuarioActual, publicacionesRecibidas, ofertasEnviadas, findAll, actualizarEstadoOferta, aceptarOferta, retirarOfertaEnviada, agregarMensajeHistorial, registrarContraoferta, agregarOfertaEnviada, buscarOfertaActivaPorAviso }}>
       {children}
     </OfertaContext.Provider>
   );
