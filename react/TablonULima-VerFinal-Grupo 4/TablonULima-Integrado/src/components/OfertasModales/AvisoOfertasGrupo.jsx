@@ -11,11 +11,9 @@ const AvisoOfertasGrupo = ({
   onIrAcuerdo,
   coincideEstado
 }) => {
-  const totalOfertasAviso = aviso.ofertas?.length || aviso.ofertasFiltradas.length;
-  const ofertaAceptada = (aviso.ofertas || aviso.ofertasFiltradas).find((o) =>
-    coincideEstado(o.estado, 'Aceptada')
-  );
-  const mejorOferta = (aviso.ofertas || aviso.ofertasFiltradas).find((o) => o.esMejorOferta);
+  const listaAviso = aviso.ofertas || aviso.ofertasFiltradas || [];
+  const totalOfertasAviso = listaAviso.length;
+  const mejorOferta = listaAviso.find((o) => o.esMejorOferta) || listaAviso[0];
   const montoMejor = mejorOferta
     ? Number(mejorOferta.contraofertaMonto ?? mejorOferta.montoOfertado)
     : null;
@@ -33,14 +31,10 @@ const AvisoOfertasGrupo = ({
         </div>
 
         <div>
-          {ofertaAceptada ? (
-            <span className="status-tag status-aceptada">Acuerdo generado</span>
-          ) : (
-            montoMejor !== null && (
-              <span className="best-offer-text">
-                Mejor oferta: S/ {montoMejor.toFixed(2)}
-              </span>
-            )
+          {montoMejor !== null && (
+            <span className="best-offer-text">
+              Mejor oferta: S/ {montoMejor.toFixed(2)}
+            </span>
           )}
         </div>
       </div>
@@ -65,3 +59,4 @@ const AvisoOfertasGrupo = ({
 };
 
 export default AvisoOfertasGrupo;
+
