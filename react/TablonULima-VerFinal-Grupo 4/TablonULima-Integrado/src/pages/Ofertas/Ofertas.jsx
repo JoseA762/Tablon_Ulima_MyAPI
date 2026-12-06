@@ -8,7 +8,7 @@ import ModalHiloOferta from '../../components/OfertasModales/ModalHiloOferta.jsx
 import ModalContraoferta from '../../components/OfertasModales/ModalContraoferta.jsx';
 import './Ofertas.css';
 
-const ulimaLogo = '/img/logo_ulima.png';
+const ulimaLogo = 'http://localhost:3005/img/logo_ulima.png';
 
 const coincideEstado = (estadoOferta, filtro) => {
   if (filtro === 'Todas') return true;
@@ -195,7 +195,7 @@ const Ofertas = () => {
     }
 
     window.history.replaceState({}, document.title);
-  }, [location.state, location.key]);
+  }, [location.state, location.key, agregarOfertaEnviada]);
 
   const publicacionesVisibles = publicacionesRecibidas
     .map((pub) => ({
