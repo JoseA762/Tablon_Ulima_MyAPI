@@ -1,8 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
-  "functions": {
-    "api/index.js": { "includeFiles": "{src/database/data/**,src/database/semilla.cjs}" }
-  },
-  "crons": [{ "path": "/api/tareas/vencer-ofertas", "schedule": "0 5 * * *" }]
-}
