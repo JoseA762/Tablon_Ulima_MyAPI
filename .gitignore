@@ -1,0 +1,14 @@
+# Dependencias (package-lock.json SÍ se versiona: instalaciones reproducibles en Vercel y npm audit)
+node_modules/
+
+# Variables de entorno y credenciales (solo se versiona .env.example)
+.env
+.env.*
+!.env.example
+cadena-conexion*.txt
+
+# Vercel y sistema
+.vercel
+.DS_Store
+Thumbs.db
+*.log
