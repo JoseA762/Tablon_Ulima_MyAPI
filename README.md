@@ -97,9 +97,9 @@ o plazo vencido · 404 no existe · 409 conflicto (duplicado, transición de est
 
 | Integrante | Historia |
 | --- | --- |
-| [completar nombre] | HU-1 Cuenta y acceso |
-| [completar nombre] | HU-2 Publicaciones |
-| [completar nombre] | HU-3 Catálogo y favoritos |
-| [completar nombre] | HU-4 Ofertas |
-| [completar nombre] | HU-5 Acuerdos de entrega |
-| [completar nombre] | HU-6 Reputación |
+| Leonardo Aaron Saenz Sevillano | HU-1 · Cuenta y acceso |
+| Sebastian Solorzano Sullca | HU-2 · Publicaciones |
+| Carlos Gustavo Osorio Yovera | HU-3 · Catálogo y búsqueda |
+| José Ariel Ramos García | HU-4 · Ofertas |
+| Freddy Axel Albites Montalvo | HU-5 · Acuerdos de entrega |
+| Alvaro Ernesto Marroquin Ramos | HU-6 · Reputación |
